@@ -1,17 +1,55 @@
 {% extends 'layouts/main.html' %}
 
 {% block content %}
-<main>
-  <div class="mt-40 text-center text-success">
-    <h1>
-      <i class="far fa-check-circle"></i> 
-      Success!
-    </h1>
-  </div>
-  <div class="mt-40 text-center">
-    <div class="mt-20 text-center text-secondary border-placeholder">
-      Add details about the payment here!
+<div class="row justify-content-md-center">
+  <div class="col-6">
+    <div class="text-center mt-40">
+      {% if error %}
+        <h1 class="text-danger">Payment Verification Issue</h1>
+        <div class="alert alert-danger mt-4" role="alert">
+          {{ error }}
+        </div>
+        <a href="/" class="btn btn-primary mt-3">Return to Store</a>
+      {% else %}
+        <h1 class="text-success">Success!</h1>
+        <p class="lead text-secondary">Thank you for your purchase from Stripe Press.</p>
+
+        <div class="card box-shadow mt-4 text-left">
+          <div class="card-body">
+            <h5 class="card-title mb-3">Order Receipt</h5>
+            <ul class="list-group list-group-flush">
+              <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span class="text-muted">Order Reference:</span>
+                <strong>#SP-{{ payment_intent_id[-6:]|upper }}</strong>
+              </li>
+              <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span class="text-muted">Item:</span>
+                <strong>{{ book_title }}</strong>
+              </li>
+              <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span class="text-muted">Total Charged:</span>
+                <strong>${{ amount_display }} {{ currency }}</strong>
+              </li>
+              <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span class="text-muted">Status:</span>
+                <span class="badge badge-success text-uppercase">{{ status }}</span>
+              </li>
+              <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span class="text-muted">Payment Intent ID:</span>
+                <div>
+                  <code>{{ payment_intent_id }}</code>
+                  <button type="button" class="btn btn-sm btn-outline-secondary ml-2" onclick="navigator.clipboard.writeText('{{ payment_intent_id }}'); this.textContent='Copied!';">
+                    Copy
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <a href="/" class="btn btn-outline-primary mt-4">Back to Bookstore</a>
+      {% endif %}
     </div>
   </div>
-</main>
+</div>
 {% endblock %}

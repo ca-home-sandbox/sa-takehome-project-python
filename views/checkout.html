@@ -4,33 +4,91 @@
 <div class="row justify-content-md-center">
   <div class="col-6">
     <div class="text-center mt-40">
-      <h1>
-        Checkout — Stripe Press
-      </h1>
-      <h5 class="text-secondary">
-        {{ title }}
-      </h5>
-      <hr class="mt-40">
-      <div class="mt-20 text-info">
-        Total due: $<span class="amount" data-amount="{{ amount }}"></span>
-      </div>
+      <h1>Checkout &mdash; Stripe Press</h1>
+      <h5 class="text-secondary">{{ title }}</h5>
+      <p class="text-secondary">Total due: ${{ "%.2f"|format(amount / 100) if amount else "0.00" }}</p>
     </div>
+
     <div class="card box-shadow mt-40">
       <div class="card-body">
-        <form name="payment-form">
-          <div>
-            <label for="email">Email address</label>
-            <input type="email" class="form-control" id="email" name="email" placeholder="you@email.com">
+        {% if error %}
+          <div class="alert alert-danger" role="alert">
+            {{ error }}
           </div>
-          <div class="mt-20 text-center text-secondary border-placeholder">
-            Add Stripe Element here!
-          </div>
-          <div class="mt-20">
-            <button type="submit" class="btn btn-lg btn-block btn-primary">Pay $<span class="amount" data-amount="{{ amount }}"></span></button>
-          </div>
-        </form>
+          <a href="/" class="btn btn-outline-primary btn-block">Return to Store</a>
+        {% else %}
+          <form id="payment-form" data-secret="{{ client_secret }}" data-key="{{ publishable_key }}">
+            <div class="form-group mb-3">
+              <label for="email">Email address</label>
+              <input type="email" class="form-control" id="email" placeholder="you@example.com" required>
+            </div>
+
+            <div class="form-group mb-4">
+              <label>Payment details</label>
+              <div id="payment-element">
+                <!-- Stripe Payment Element mounts here -->
+              </div>
+            </div>
+
+            <div id="error-message" class="alert alert-danger d-none" role="alert"></div>
+
+            <button id="submit" class="btn btn-primary btn-block mt-3" type="submit">
+              <span id="button-text">Pay ${{ "%.2f"|format(amount / 100) }}</span>
+              <span id="spinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+            </button>
+          </form>
+        {% endif %}
       </div>
     </div>
   </div>
 </div>
+
+{% if not error %}
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('payment-form');
+    const clientSecret = form.dataset.secret;
+    const publishableKey = form.dataset.key;
+
+    const stripe = Stripe(publishableKey);
+    const elements = stripe.elements({ clientSecret });
+
+    const paymentElement = elements.create('payment');
+    paymentElement.mount('#payment-element');
+
+    const submitBtn = document.getElementById('submit');
+    const buttonText = document.getElementById('button-text');
+    const spinner = document.getElementById('spinner');
+    const errorBox = document.getElementById('error-message');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+
+      // Disable button and show loading state to prevent double submissions
+      submitBtn.disabled = true;
+      spinner.classList.remove('d-none');
+      errorBox.classList.add('d-none');
+
+      const email = document.getElementById('email').value;
+
+      const { error } = await stripe.confirmPayment({
+        elements,
+        confirmParams: {
+          return_url: `${window.location.origin}/success`,
+          receipt_email: email,
+        },
+      });
+
+      // This point is only reached if there is an immediate error (e.g. declined card)
+      if (error) {
+        errorBox.textContent = error.message;
+        errorBox.classList.remove('d-none');
+        submitBtn.disabled = false;
+        spinner.classList.add('d-none');
+      }
+    });
+  });
+</script>
+{% endif %}
 {% endblock %}
