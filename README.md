@@ -1,5 +1,6 @@
 # Stripe Press — E-Commerce Checkout Integration
-A lightweight Python (Flask) storefront web application demonstrating a secure, end-to-end online payment flow using **Stripe PaymentIntents**, the **Stripe Payment Element**, and asynchronous **Webhooks**.
+
+A lightweight Python (Flask) storefront demonstrating a secure, end-to-end online payment flow using **Stripe PaymentIntents**, the **Stripe Payment Element**, and asynchronous **Webhooks**.
 
 ---
 
@@ -90,36 +91,46 @@ sequenceDiagram
     Server-->>Stripe: HTTP 200 OK
 ```
 
-### Key Architectural Decisions
-* **Server-Side Price Integrity:** Product prices are resolved strictly on the backend from the `item` identifier rather than accepted from query strings or hidden form inputs, preventing client-side price tampering.
-* **Dual Confirmation Path (Redirect + Webhook):** While `/success` retrieves the `PaymentIntent` to give the customer immediate visual confirmation, `/webhook` serves as the reliable back-end trigger for fulfillment—ensuring orders are captured even if a customer closes their browser mid-redirect.
-* **Balanced Receipt UX:** On `/success`, the receipt surfaces a short, human-readable order reference (`#SP-...`) alongside the full `pi_...` Payment Intent ID (with a one-click copy button) so customers have a clean reference while support teams retain full transaction traceability.
-
 ---
 
-## 3. Approach, Documentation & Challenges
+## 3. How I Approached the Problem, Docs Used & Challenges
 
-### Approach & Resources Used
-I approached this build with two priorities: **security by default** and **extensibility** so additional Stripe capabilities (such as tax, coupons, or subscriptions) can be layered in cleanly. Primary documentation consulted:
-* [Stripe Accept a Payment Guide (Custom Payment Flow)](https://stripe.com)
-* [Stripe Payment Element Reference](https://stripe.com)
-* [Stripe Webhooks & Signature Verification Guide](https://stripe.com)
-* [Stripe-Python SDK Documentation](https://github.com)
+### Approach
+I approached this integration the same way I advise enterprise platforms during technical discovery: prioritize **security by default**, **minimal PCI compliance overhead**, and **clean extensibility** so new capabilities can be layered on without refactoring the core checkout.
+
+Rather than using legacy card-only inputs or trusting pricing passed from the browser, I split responsibilities cleanly between the server and client:
+* **Server-Side Authority (`app.py`):** Product selection maps strictly to server-side pricing in minor currency units (cents) before creating a `PaymentIntent` with `automatic_payment_methods` enabled.
+* **Client-Side Capture (`Payment Element`):** Sensitive payment details are captured directly inside Stripe's hosted iframe (`Stripe.js` v3), keeping the application within the lightest PCI-DSS scope (SAQ A) while supporting cards and wallets dynamically.
+* **Dual Confirmation Path:** While `/success` verifies the `PaymentIntent` directly via API to render an immediate receipt, I also added a signature-verified `/webhook` endpoint (`payment_intent.succeeded` / `payment_intent.payment_failed`) to establish the asynchronous backbone required for reliable fulfillment.
+
+### Documentation Consulted
+* [Stripe Accept a Payment Guide (Custom Payment Flow)](https://stripe.com) — Structured the `PaymentIntent` lifecycle (`client_secret` handoff and `stripe.confirmPayment` redirect flow).
+* [Stripe Payment Element & Testing Docs](https://stripe.com) — Referenced for mounting the Payment Element, passing `receipt_email`, and validating both successful (`4242...`) and declined (`4000...0002`) test card scenarios.
+* [Stripe Webhooks & `stripe-python` SDK Reference](https://github.com) — Used to implement `Stripe-Signature` verification and align with modern `stripe-python` resource object conventions.
+
+### AI-Assisted Development Workflow
+In line with Stripe’s engineering practices, I used an AI assistant as a pair-programming partner to accelerate boilerplate setup, resolve Python/Werkzeug environment conflicts, and generate the initial Mermaid sequence diagram syntax. All architectural decisions—such as server-side price validation, dual redirect/webhook confirmation, and receipt UX trade-offs—as well as end-to-end testing and the written documentation in this repository were designed, verified, and authored by me.
+
 
 ### Challenges Encountered
-1. **Starter Dependency Compatibility:** The starter `requirements.txt` pinned an older Flask release incompatible with modern `Werkzeug 3.x` (`ImportError: cannot import name 'url_quote'`). Upgrading `flask`, `werkzeug`, and `stripe` and re-freezing `requirements.txt` ensured clean reproducibility.
-2. **`stripe-python` SDK Resource Access:** In modern `stripe-python` versions, nested attributes like `intent.metadata` return a `StripeObject` rather than a native Python `dict` (raising an error on `.get()`). Inspecting the SDK's resource handling docs and switching to `getattr(intent.metadata, 'book_title', ...)` resolved this cleanly.
+1. **Starter Dependency Compatibility:** The starter `requirements.txt` pinned an older Flask release incompatible with `Werkzeug 3.x` (`ImportError: cannot import name 'url_quote' from 'werkzeug.urls'`). Upgrading `flask`, `werkzeug`, and `stripe` and re-freezing `requirements.txt` ensured anyone reviewing or cloning the repo can run it cleanly on the first attempt.
+2. **`stripe-python` SDK Resource Behavior:** In modern versions of `stripe-python`, nested attributes like `intent.metadata` return a `StripeObject` rather than a standard Python `dict` (raising an error on `.get()`). Consulting the SDK's resource documentation and switching to `getattr(intent.metadata, 'book_title', ...)` resolved this cleanly.
+3. **Receipt Usability vs. Technical Traceability:** A raw `pi_...` string isn't intuitive for a shopper, yet full Payment Intent visibility is vital for customer support and reconciliation. I solved this by introducing a short customer-facing order reference (`#SP-...`) alongside the full `pi_...` ID with a one-click copy button.
 
 ---
 
 ## 4. Extending This Application for Production
 
-To evolve this prototype into a production-ready enterprise storefront, I would introduce the following enhancements:
+To evolve this prototype into an enterprise-grade, high-volume storefront, I would introduce five architectural enhancements:
 
-* **Idempotency Keys:** Pass a deterministic `idempotency_key` (tied to the user's cart/session ID) when calling `stripe.PaymentIntent.create` to eliminate duplicate charges during network retries or page refreshes.
-* **Persistent Order State & Asynchronous Queue:** Store order records in a relational database (e.g., PostgreSQL) with state transitions (`pending` → `paid` → `fulfilled`), and process incoming webhook events via a background worker queue (e.g., Celery/Redis) for resilient downstream fulfillment and email delivery.
-* **Stripe Tax & Shipping:** Enable `automatic_tax={'enabled': True}` and collect shipping addresses inside the Payment Element (`Address Element`) to automate global GST/VAT/sales tax calculation and compliance.
-* **Checkout Conversion & Retention:**
-  * Add **Stripe Billing** to support a recurring monthly book-club subscription alongside one-time purchases.
-  * Configure **Stripe Radar** rules and 3D Secure authentication thresholds to balance fraud protection with high authorization rates.
-  * Add promotion codes (`allow_promotion_codes`) and Stripe **Customer** objects to enable saved payment methods for repeat buyers.
+1. **Idempotency & Resilience on Payment Creation:**
+   Pass deterministic `idempotency_key` values (tied to a unique cart or checkout session ID) on `PaymentIntent.create` requests so network timeouts or browser retries never result in duplicate charges.
+2. **Database Persistence & Asynchronous Fulfillment Queue:**
+   Replace the hardcoded catalog with a relational database (e.g., PostgreSQL) tracking explicit order state transitions (`created` → `processing` → `paid` → `fulfilled`). Decouple the `/webhook` receiver from downstream business logic using a message queue (e.g., Redis/Celery or AWS SQS) so webhook acknowledgments (`200 OK`) stay fast and fulfillment jobs retry safely on transient failures.
+3. **Automated Global Tax & Shipping (`Stripe Tax` + `Address Element`):**
+   Enable `automatic_tax={'enabled': True}` on the `PaymentIntent` and embed Stripe's **Address Element** to calculate and collect regional GST/VAT/sales tax dynamically across jurisdictions without maintaining manual tax tables.
+4. **Conversion Optimization & Recurring Revenue (`Stripe Billing` & `Customers`):**
+   * Create or attach a Stripe **Customer** object (`cus_...`) during checkout to save payment methods (`setup_future_usage`) for frictionless one-click repeat purchases.
+   * Layer in **Stripe Billing** to offer a recurring monthly book-club subscription alongside one-off book purchases, plus promotion codes (`allow_promotion_codes`) for marketing campaigns.
+5. **Fraud Prevention & Authorization Optimization (`Stripe Radar` & Adaptive Acceptance):**
+   Configure custom **Stripe Radar** rules (e.g., blocking high-risk card country mismatches or velocity spikes) and leverage Stripe's dynamic 3D Secure authentication so legitimate buyers enjoy frictionless checkouts while high-risk transactions are stepped up automatically.
