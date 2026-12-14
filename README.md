@@ -1,6 +1,6 @@
 # Stripe Press — E-Commerce Checkout Integration
 
-A lightweight Python (Flask) storefront application which demonstrates an end-to-end online payment flow using **Stripe PaymentIntents** and the **Stripe Payment Element**
+A lightweight Python (Flask) storefront application which demonstrates an end-to-end online payment flow using **Stripe PaymentIntents** and the **Stripe Payment Element** for a user to complete a book purchase using their preferred payment method.
 
 ---
 
@@ -92,17 +92,17 @@ sequenceDiagram
 
 ### Approach
 
-I approached this integration the same way I approach customer problems during technical discovery: I mapped out the expected customer journey and looked at gaps that had to be addressed. Partnering with my AI Tool I was able to understand the Stripe Payment Intent API and how I could use it. Some of the key architecture decisions that I made were to prioritize **security by default**, **minimal PCI compliance overhead**, and **clean extensibility** so new capabilities can be layered on without refactoring the core checkout.
+I approached this integration the same way I approach customer problems during technical discovery: I mapped out the expected customer journey and looked at gaps that had to be addressed. Partnering with my AI assistant I was able to understand the Stripe PaymentIntents API and how I could use it. Some of the key architecture decisions that I made were to prioritize **security by default**, **minimal PCI compliance overhead** and **clean extensibility** so new capabilities can be layered on without refactoring the core checkout.
 
-Rather than using legacy card-only inputs or trusting pricing passed from the browser, I split responsibilities cleanly between the server and client:
+Rather than using legacy card-only inputs or trusting pricing passed from the browser, I split responsibilities between the server and client:
 * **Server-Side Authority (`app.py`):** Product selection maps strictly to server-side pricing in minor currency units (cents) before creating a `PaymentIntent` with `automatic_payment_methods` enabled.
 * **Client-Side Capture (`Payment Element`):** Sensitive payment details are captured directly inside Stripe's hosted iframe (`Stripe.js` v3), keeping the application within the lightest PCI-DSS scope (SAQ A) while supporting cards and wallets dynamically.
-* **Dynamic Payment Method Orchestration:** By pairing `automatic_payment_methods={'enabled': True}` (scoped to `AUD`) with the Payment Element, I was able to toggle regional payment methods and BNPL options directly from the Stripe Dashboard without requiring frontend code deployments.
+* **Dynamic Payment Method Orchestration:** By pairing `automatic_payment_methods={'enabled': True}` (scoped to `AUD`) with the Payment Element, I was able to toggle regional payment methods and BNPL options directly from the Stripe Dashboard without requiring frontend code deployments. Preferred payment methods are important for [increased conversion rates and increasing revenue](https://stripe.com/blog/how-we-tested-the-conversion-impact-of-global-payment-methods)
 
 
 ### Documentation Consulted
-* [Stripe Accept a Payment Guide](https://docs.stripe.com/payments/accept-a-payment) — Structured the end-to-end payment lifecycle, server-side `PaymentIntent` creation, and `return_url` redirect flow.
-* [The Payment Intents API Guide](https://docs.stripe.com/payments/payment-intents) & [Payment Intents API Reference](https://docs.stripe.com/api/payment_intents) — Referenced for `amount`, `currency`, `automatic_payment_methods`, `metadata`, and server-side retrieval (`retrieve`).
+* [Stripe Accept a Payment Guide](https://docs.stripe.com/payments/accept-a-payment) — Structured the end-to-end payment lifecycle, server-side `PaymentIntent` creation and `return_url` redirect flow.
+* [The Payment Intents API Guide](https://docs.stripe.com/payments/payment-intents) & [Payment Intents API Reference](https://docs.stripe.com/api/payment_intents) — Referenced for `amount`, `currency`, `automatic_payment_methods`, `metadata` and server-side retrieval (`retrieve`).
 * [Stripe Payment Element Documentation](https://docs.stripe.com/payments/payment-element) & [Stripe.js Payment Element Reference](https://docs.stripe.com/js/element/payment_element) — Used for mounting the Payment Element iframe and calling `stripe.confirmPayment()` with `receipt_email`.
 * [Stripe Testing & Test Card Numbers](https://docs.stripe.com/testing) — Used to validate successful card charges (`4242...`) and declined card error handling (`4000...0002`).
 * [`stripe-python` SDK Resource Guide](https://github.com) — Referenced for handling `StripeObject` attributes (`getattr` on `metadata`) and SDK exception classes.
@@ -110,14 +110,14 @@ Rather than using legacy card-only inputs or trusting pricing passed from the br
 
 
 ### AI-Assisted Development Workflow
-In line with Stripe’s engineering practices and advice given to me, I used an AI assistant as a pair-programming partner to accelerate boilerplate setup, resolve Python/Werkzeug environment conflicts and generate the initial Mermaid sequence diagram syntax. All architectural decisions—such as server-side price validation and receipt UX trade-offs—as well as end-to-end testing and the written documentation in this repository were designed, verified, and authored by me.
+In line with Stripe’s engineering practices and advice given to me, I used an AI assistant as a pair-programming partner to accelerate boilerplate setup, resolve Python/Werkzeug environment conflicts and generate the initial Mermaid sequence diagram syntax. All architectural decisions—such as server-side price validation and receipt UX trade-offs—as well as end-to-end testing and the written documentation in this repository were designed, verified and authored by me.
 
 
 ### Challenges Encountered
-1. **Starter Dependency Compatibility:** The starter `requirements.txt` pinned an older Flask release incompatible with `Werkzeug 3.x` (`ImportError: cannot import name 'url_quote' from 'werkzeug.urls'`). Upgrading `flask`, `werkzeug`, and `stripe` and re-freezing `requirements.txt` ensured anyone reviewing or cloning the repo can run it cleanly on the first attempt.
+1. **Starter Dependency Compatibility:** The starter `requirements.txt` pinned an older Flask release incompatible with `Werkzeug 3.x` (`ImportError: cannot import name 'url_quote' from 'werkzeug.urls'`). Upgrading `flask`, `werkzeug` and `stripe` and re-freezing `requirements.txt` ensured anyone reviewing or cloning the repo can run it cleanly on the first attempt.
 2. **`stripe-python` SDK Resource Behavior:** In modern versions of `stripe-python`, nested attributes like `intent.metadata` return a `StripeObject` rather than a standard Python `dict` (raising an error on `.get()`). Consulting the SDK's resource documentation and my AI pair-programmer we switched to `getattr(intent.metadata, 'book_title', ...)` and resolved this.
 3. **Receipt Usability vs. Technical Traceability:** A raw `pi_...` string isn't intuitive for a shopper/user, yet full Payment Intent visibility is vital for customer support and reconciliation. I solved this by introducing a short customer-facing order reference (`#SP-...`) alongside the full `pi_...` ID with a one-click copy button.
-4. **Currency-to-Payment-Method Eligibility (`AUD` vs. `USD`):** While testing `automatic_payment_methods={'enabled': True}`, additional payment methods enabled in the Dashboard initially did not render when the `PaymentIntent` currency was hardcoded to `usd`. Even with Payment Methods enabled via th Stripe Dashboard it did not render additional payment methods at checkout. I believe it was because my sandbox account is based in Australia. Updating the `PaymentIntent` currency to `aud` immediately surfaced eligible payment methods dynamically inside the Payment Element without any frontend code changes (except cosmetic $ to A$).
+4. **Currency-to-Payment-Method Eligibility (`AUD` vs. `USD`):** While testing `automatic_payment_methods={'enabled': True}`, additional payment methods enabled in the Dashboard initially did not render when the `PaymentIntent` currency was hardcoded to `usd`. Even with Payment Methods enabled via th Stripe Dashboard it did not render additional payment methods at checkout. I believe it was because my sandbox account is based in Australia (base currency AUD). Updating the `PaymentIntent` currency to `aud` immediately surfaced eligible payment methods dynamically inside the Payment Element without any frontend code changes (except cosmetic $ to A$).
 
 
 ---
